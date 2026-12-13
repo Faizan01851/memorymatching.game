@@ -118,7 +118,7 @@ function finishPreview() {
 function updateTimer() {
   if (state !== "playing") return;
   const left = Math.round((endTime - Date.now()) / 1000);
-  if (left <= 0) return showResult(false, "Time khatam ho gaya!");
+  if (left <= 0) return showResult(false, "Time's up!");
   byId("time").textContent = "TIME: " + left;
   byId("time").className = left <= 10 ? "red" : "";
   later(1000, updateTimer);
@@ -136,7 +136,7 @@ function selectCard(i) {
     byId("score").textContent = "SCORE: " + score; draw(false);
   }
   if (matched.length === cards.length) { state = "finished"; later(700, () => showResult(true, "Congratulations!")); }
-  else if (moves >= max) { state = "finished"; later(700, () => showResult(false, "Moves khatam ho gaye!")); }
+  else if (moves >= max) { state = "finished"; later(700, () => showResult(false, "Moves are Over!")); }
   else if (!match) later(800, () => { if (state === "playing") { flipped = []; draw(false); } });
 }
 
