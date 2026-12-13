@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memory Masters</title>
+<style>
+  body { margin:0; background:#12142A; color:#fff; font-family:Arial,sans-serif; text-align:center; }
+  #screen { max-width:620px; margin:auto; padding:16px; }
+  h1 { font-size:clamp(26px,7vw,36px); margin:18px 0 6px; }
+  .purple { color:#9373EC; } .green { color:#3CD296; } .red { color:#FF5555; } .gray { color:#B0B0C8; }
+  button { border:0; cursor:pointer; background:#7955D9; color:#fff; font-weight:bold; }
+  button:hover { filter:brightness(1.15); }
+  .btn { display:block; width:200px; margin:10px auto; padding:13px; font-size:15px; }
+  .info { display:flex; justify-content:space-around; background:#1D1F3D; padding:10px; font-weight:bold; }
+  .board { display:grid; gap:8px; margin:auto; }
+  .card { aspect-ratio:1; font-size:28px; padding:0; }
+  .card img { width:70%; aspect-ratio:1; object-fit:contain; display:block; margin:auto; }
+  .card.up { background:#fff; color:#000; } .card.done { background:#3CD296; }
+  .row { display:flex; gap:10px; justify-content:center; } .row .btn { width:130px; margin:14px 0; }
+  .icon { width:128px; margin-top:40px; min-height:40px; font-size:90px; }
+</style>
+</head>
+<body>
+<div id="screen"></div>
+<script>
+const BASE = ["cat","dog","blossom","sunflower","butterfly","rabbit"];
+const LEVELS = {
+  Easy:   { pictures: BASE, time: 30, moves: 10, columns: 4 },
+  Medium: { pictures: [...BASE,"rose","panda"], time: 60, moves: 15, columns: 4 },
+  Hard:   { pictures: [...BASE,"rose","panda","frog","fox"], time: 90, moves: 20, columns: 5 }
+};
+const EMOJI = { cat:"🐱", dog:"🐶", blossom:"🌸", sunflower:"🌻", butterfly:"🦋", rabbit:"🐰",
+                rose:"🌹", panda:"🐼", frog:"🐸", fox:"🦊", happy:"🥳", sad:"😢" };
+const screen = document.getElementById("screen");
+let level, state, cards, flipped, matched, score, moves, endTime;
+let jobs = [];
+
+function later(ms, fn) { jobs.push(setTimeout(fn, ms)); }
+function cancelJobs() { jobs.forEach(clearTimeout); jobs = []; }
+// Show the emoji if the picture is missing
+function picture(name, cls) {
+  return `<img class="${cls||""}" src="images/${name}.png" alt="${EMOJI[name]}"
+          onerror="this.outerHTML='<span class=&quot;${cls||""}&quot;>${EMOJI[name]}</span>'">`;
+}
+function button(text, fn) {
+  const b = document.createElement("button");
+  b.className = "btn"; b.textContent = text; b.onclick = fn;
+  return b;
+}
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+}
+function byId(id) { return document.getElementById(id); }
+
+function showMenu() {
+  cancelJobs(); state = "menu";
+  screen.innerHTML = `<h1 style="margin-top:60px">MEMORY MASTERS</h1>
+    <h3 class="purple">ANIMAL &amp; FLOWER MATCHING GAME</h3>
+    <p class="gray">Remember the pictures and find matching pairs!</p>
+    <h3 class="green">SELECT LEVEL</h3>`;
+  Object.keys(LEVELS).forEach(n => screen.append(button(n.toUpperCase(), () => startLevel(n))));
+}
+
+function startLevel(name) {
+  cancelJobs();
+  level = name; state = "preview";
+  const L = LEVELS[level];
+  cards = [...L.pictures, ...L.pictures]; shuffle(cards);
+  flipped = []; matched = []; score = 0; moves = 0;
+  screen.innerHTML = `<h1>MEMORY MASTERS</h1><p class="purple"><b>LEVEL: ${level.toUpperCase()}</b></p>
+    <div class="info"><span class="green" id="score">SCORE: 0</span>
+      <span id="moves">MOVES: 0/${L.moves}</span><span id="time">TIME: ${L.time}</span></div>
+    <h3 class="green" id="msg">REMEMBER THE CARDS!</h3>
+    <div class="board" id="board"></div><div class="row" id="row"></div>`;
+  const board = byId("board");
+  board.style.gridTemplateColumns = `repeat(${L.columns},1fr)`;
+  board.style.maxWidth = L.columns * 100 + "px";
+  cards.forEach((c, i) => {
+    const b = document.createElement("button");
+    b.className = "card"; b.onclick = () => selectCard(i);
+    board.append(b);
+  });
+  byId("row").append(button("RESTART", () => startLevel(level)), button("MENU", showMenu));
+  draw(true);
+  const start = Date.now();
+  later(2000, () => shufflePreview(start));
+  later(5000, finishPreview);
+}
+
+function draw(showAll) {
+  [...byId("board").children].forEach((b, i) => {
+    const up = showAll || flipped.includes(i) || matched.includes(i);
+    b.className = "card" + (matched.includes(i) ? " done" : up ? " up" : "");
+    b.innerHTML = up ? picture(cards[i]) : "?";
+  });
+}
+
+function shufflePreview(start) {
+  if (state !== "preview") return;
+  if (Date.now() - start < 4000) {
+    byId("msg").textContent = "SHUFFLING...";
+    shuffle(cards); draw(true);
+    later(350, () => shufflePreview(start));
+  } else byId("msg").textContent = "REMEMBER THE CARDS!";
+}
+
+function finishPreview() {
+  state = "playing";
+  endTime = Date.now() + LEVELS[level].time * 1000;
+  byId("msg").textContent = "FIND THE MATCHING PAIRS!";
+  draw(false); updateTimer();
+}
+
+function updateTimer() {
+  if (state !== "playing") return;
+  const left = Math.round((endTime - Date.now()) / 1000);
+  if (left <= 0) return showResult(false, "Time is up!");
+  byId("time").textContent = "TIME: " + left;
+  byId("time").className = left <= 10 ? "red" : "";
+  later(1000, updateTimer);
+}
+
+function selectCard(i) {
+  if (state !== "playing" || flipped.includes(i) || matched.includes(i) || flipped.length === 2) return;
+  flipped.push(i); draw(false);
+  if (flipped.length < 2) return;
+  const max = LEVELS[level].moves;
+  moves++; byId("moves").textContent = `MOVES: ${moves}/${max}`;
+  const match = cards[flipped[0]] === cards[flipped[1]];
+  if (match) {
+    matched.push(...flipped); flipped = []; score += 10;
+    byId("score").textContent = "SCORE: " + score; draw(false);
+  }
+  if (matched.length === cards.length) { state = "finished"; later(700, () => showResult(true, "Congratulations!")); }
+  else if (moves >= max) { state = "finished"; later(700, () => showResult(false, "No moves left!")); }
+  else if (!match) later(800, () => { if (state === "playing") { flipped = []; draw(false); } });
+}
+
+function showResult(won, message) {
+  cancelJobs(); state = "finished";
+  screen.innerHTML = `${picture(won ? "happy" : "sad", "icon")}
+    <h1 class="${won ? "green" : "red"}">${won ? "LEVEL COMPLETED!" : "GAME OVER!"}</h1>
+    <h3>${message}</h3><p class="gray">Score: ${score} &nbsp; Moves: ${moves}</p>`;
+  const names = Object.keys(LEVELS);
+  const next = names[(names.indexOf(level) + 1) % names.length];
+  screen.append(won
+    ? button(level === "Hard" ? "PLAY AGAIN" : "NEXT: " + next.toUpperCase(), () => startLevel(next))
+    : button("TRY AGAIN", () => startLevel(level)), button("MENU", showMenu));
+}
+
+showMenu();
+</script>
+</body>
+</html>
